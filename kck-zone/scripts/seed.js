@@ -1,6 +1,5 @@
 // Seed: apply migrations, insert missing default settings, create the first admin from .env.
 // Safe to run more than once: existing settings and users are never overwritten.
-// (Fictional teams/leagues are added to this script in Phase 2.)
 import { loadConfig } from '../server/config.js';
 import { createContext } from '../server/context.js';
 
@@ -9,7 +8,8 @@ const ctx = createContext({ config });
 
 try {
   console.log(`Database: ${config.dbPath}`);
-  console.log('Migrations and default settings: OK');
+  console.log('Migrations, default settings and fictional teams: OK');
+  console.log(`Teams: ${ctx.db.prepare('SELECT COUNT(*) FROM teams').pluck().get()} in 4 fictional leagues`);
 
   const { adminUsername, adminPassword } = config;
   if (!adminUsername || !adminPassword) {

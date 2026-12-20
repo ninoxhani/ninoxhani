@@ -8,12 +8,18 @@ import { createLedgerService } from './services/ledger.js';
 import { createSettingsService } from './services/settings.js';
 import { createAuditService } from './services/audit.js';
 import { createUserService } from './services/users.js';
+import { ensureTeams } from './services/sports/teams.js';
+import { createOddsEngine } from './services/sports/engine.js';
+import { createSportsQueries } from './services/sports/queries.js';
+import { createOddsProvider } from './services/sports/provider.js';
+import { secureRandom } from './lib/rng.js';
 
 /**
  * @param {{ config: ReturnType<typeof import('./config.js').loadConfig>,
- *           clock?: { now(): number }, db?: import('better-sqlite3').Database }} opts
+ *           clock?: { now(): number }, db?: import('better-sqlite3').Database,
+ *           rand?: () => number, log?: Console }} opts
  */
-export function createContext({ config, clock = systemClock, db }) {
+export function createContext({ config, clock = systemClock, db, rand = secureRandom, log = console }) {
   db ??= openDb(config.dbPath);
   migrate(db, { now: clock.now });
 
@@ -34,6 +40,13 @@ export function createContext({ config, clock = systemClock, db }) {
   const sessionStore = new SqliteSessionStore(db, { ttlMs: config.sessionMaxAgeMs });
   const users = createUserService({ db, tx, clock, config, settings, ledger, audit, bus, sessionStore });
 
+  ensureTeams(db);
+  const engine = createOddsEngine({ db, tx, clock, settings, bus });
+  const sports = createSportsQueries({ db, clock });
+  const provider = createOddsProvider(config.oddsProvider, {
+    db, tx, clock, settings, bus, engine, rand, log, queries: sports,
+  });
+
   return {
     config,
     clock,
@@ -45,7 +58,12 @@ export function createContext({ config, clock = systemClock, db }) {
     ledger,
     users,
     sessionStore,
+    engine,
+    sports,
+    provider,
+    scheduler: provider.scheduler,
     close() {
+      provider.stop();
       sessionStore.close();
       bus.removeAllListeners();
       if (db.open) db.close();

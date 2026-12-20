@@ -2,7 +2,7 @@
 
 DEMO — virtual money only / DEMO — vetëm para virtuale.
 
-**Current phase:** 1 — Core: **done**. Next: Phase 2 (odds engine, match simulator, scheduler, sockets).
+**Current phase:** 2 — Odds engine & live matches: **done**. Next: Phase 3 (betting + settlement).
 **Last updated:** 2026-12-20
 
 Phase 0 decisions approved by the owner: project in `kck-zone/`; custom session store + CSRF; single pm2
@@ -10,7 +10,32 @@ instance; re-settlement debit capped at balance + audit; roulette edge fixed 2.7
 crash round aborted + refunded on restart; odds rounded down; fictional leagues Orion / Meteor / Neon / Vertigo.
 Owner's emphasis: live matches/games must update in real time, and the odds part needs extra care.
 
-## Implemented
+## Implemented — Phase 2 (odds engine, matches, sports API)
+- **Goal model** (`server/services/odds/model.js`): λ from fictional team ratings (home advantage), each half an
+  independent Poisson (first half 45 % of λ). One joint (HT, FT) distribution serves pre-match and in-play
+  (remaining λ scales with the minutes left, current score and known HT score are fixed).
+- **Markets** (`odds/markets.js`): 22 markets / 78 selections per match — 1X2, DC, DNB, O/U 0.5–4.5, BTTS,
+  correct score 0-0…4-4 + other, Asian handicap ±0.5/±1.5/±2.5, HT 1X2, HT/FT, team totals 0.5/1.5.
+  **Probabilities are computed with the same `resolve` rules that will settle bets**, so a price cannot disagree
+  with its settlement (a fast `winnerKey` path is proven identical to `resolve` by an exhaustive test).
+- **Pricing** (`odds/pricing.js`): odds = 1 / (p × (1 + margin)) rounded down to 0.01, clamped 1.01–500, margins
+  per market type from settings. A selection is offered only if the house keeps an edge (p × odds < 1); impossible
+  or certain selections and over-generous admin overrides are marked unavailable.
+- **Engine** (`sports/engine.js`): creates markets, reprices from match state, writes only changed selections +
+  odds history (last 50), emits only changes; decided markets close for good; admin-suspended markets and manual
+  odds are respected; random walk ±1–3 % with mean reversion within ±25 %.
+- **Scheduler** (`sports/scheduler.js`): ≥12 upcoming fixtures from 4 fictional leagues (40 fictional teams),
+  kickoffs 2–5 min apart, no team in two matches; kickoff → 90 simulated minutes in `real_minutes` (frozen per
+  match) → full time; goals sampled per minute from the same model; goal → all markets suspended 10 s; HT recorded;
+  finished hook for settlement. **Restart-safe:** each minute is one guarded transaction; catch-up after downtime
+  never duplicates goals and finishes once. Pre-match walks are spread (max 4 per second) so the event loop stays free.
+- **OddsProvider** interface with `SimulatedProvider` (default, `ODDS_PROVIDER=simulated`); real feeds pluggable later.
+- **Sports API**: `/api/sports/leagues`, `/matches?status=live|upcoming|finished&league=`, `/matches/:id`,
+  `/results`, `/selections/:id/history`.
+- **Sockets**: `odds` (match room: all changes; `sports` room: main markets only), `market:status`, `match:update`,
+  `match:goal`, `match:list`.
+
+## Implemented — Phase 1
 - **Database:** `server/db/connection.js` (WAL, foreign keys, busy timeout), transaction runner `createTx` with
   BEGIN IMMEDIATE and after-commit hooks (socket events only after a commit), migration runner +
   `migrations/001_init.sql` (full schema from Phase 0).
@@ -41,7 +66,21 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   client/admin pages with the DEMO banner.
 
 ## Tested
-- `npm test`: **46 tests, 46 pass, 0 fail** (Linux, Node 22.23.5):
+- `npm test`: **116 tests, 116 pass, 0 fail** (Linux, Node 22.23.5). Phase 2 adds:
+  - model: Poisson vectors, distribution sums to 1 in 8 pre-match/in-play states, FT goals exactly Poisson(λ),
+    HT = Poisson(0.45λ), simulator minute rates add up to λ;
+  - every market's fair probabilities sum to 1 (double chance to 2) in all states; cross-market identities
+    (DC = 1X2 sums, DNB, AH ±0.5 = 1X2/DC, AH ±1.5/2.5, O/U, BTTS, team totals, CS, HT/FT marginals = HT and FT 1X2);
+  - pricing: exact rounding (1.85 stays 1.85), clamps, implied book ≥ 1 + margin and within the rounding bound,
+    **house edge on every offered selection across 400 random in-play states (>10 000 selections)**;
+  - settlement rules: 43 fixed cases incl. AH, HT, HT/FT, CS "other", DNB void; one winner per market;
+  - **Monte Carlo: 20 000 simulated matches match the model's 1X2 / O2.5 / BTTS / HT-draw probabilities** (so the
+    simulator and the prices agree and the margin is a real edge);
+  - scheduler: fixtures, random walk bounds/history/emits, full match lifecycle, minute guard, goal suspension
+    window, decided markets stay closed, **restart mid-match on a file DB: catch-up, no duplicate goals, finish once**;
+  - sports API + sockets: lists, filter, detail ordering, 404, live/finished transitions, room filtering, match:update.
+- Manual: running server creates 12 fixtures, API answers in 3–9 ms during repricing, realistic prices.
+- Phase 1 tests (46):
   - ledger: signup bonus, outside-transaction refusal, balance_after, overdraft refusal with no side effects,
     debit to exactly 0, sign/type/amount validation, double payout blocked + rolled back, append-only triggers,
     events only after commit, check-ledger detects tampering;
@@ -71,8 +110,6 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   bets and games to report on.
 
 ## Missing (by phase)
-- Phase 2 — Odds engine (Poisson matrix, all 10 market types, margins, random walk, in-play), match simulator,
-  scheduler (≥12 upcoming), restart catch-up, fictional teams in seed, sports API, odds/score socket events + tests.
 - Phase 3 — Betting (singles/multiples, odds-change handling, idempotency) + settlement (all markets, voids,
   re-settlement) + tests.
 - Phase 4 — Client UI. Phase 5 — Admin UI + dashboard API.
@@ -91,4 +128,4 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
 - Admin ledger rows use `reference_type='admin'`, `reference_id=<admin id>`; the audit row holds the ledger id.
 
 ## Next step
-- Phase 2: odds engine first, with the probability/consistency tests written before the scheduler and sockets.
+- Phase 3: bet placement (singles/multiples, odds-change handling, idempotency) and settlement on the finished hook.

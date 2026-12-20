@@ -12,6 +12,7 @@ const server = http.createServer(app);
 const sockets = attachSockets(server, ctx, sessionMiddleware);
 
 server.listen(config.port, config.host, () => {
+  ctx.provider.start();
   console.log(`KÇK Zone (DEMO — virtual money only) on http://localhost:${config.port}  [${config.env}]`);
   console.log(`Admin panel: http://localhost:${config.port}/admin`);
 });

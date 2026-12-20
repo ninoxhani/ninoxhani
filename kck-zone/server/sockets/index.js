@@ -59,16 +59,39 @@ export function attachSockets(httpServer, ctx, sessionMiddleware) {
   };
   const onAdminActivity = (e) => io.to('admins').emit('admin:activity', e);
 
-  ctx.bus.on('balance', onBalance);
-  ctx.bus.on('session:revoked', onRevoked);
-  ctx.bus.on('admin:activity', onAdminActivity);
+  // Sports: the match room gets every change; the `sports` (list) room only the main markets.
+  const strip = ({ main, ...rest }) => rest;
+  const onOdds = ({ matchId, changes }) => {
+    io.to(`match:${matchId}`).emit('odds', { matchId, changes: changes.map(strip) });
+    const main = changes.filter((c) => c.main).map(strip);
+    if (main.length) io.to('sports').emit('odds', { matchId, changes: main });
+  };
+  const onMarketStatus = ({ matchId, statuses }) => {
+    io.to(`match:${matchId}`).emit('market:status', { matchId, statuses: statuses.map(strip) });
+    const main = statuses.filter((x) => x.main).map(strip);
+    if (main.length) io.to('sports').emit('market:status', { matchId, statuses: main });
+  };
+  const toMatchAndList = (event) => (e) => io.to('sports').to(`match:${e.id}`).emit(event, e);
+  const onMatchUpdate = toMatchAndList('match:update');
+  const onGoal = toMatchAndList('match:goal');
+  const onMatchList = (e) => io.to('sports').emit('match:list', e);
+
+  const handlers = {
+    balance: onBalance,
+    'session:revoked': onRevoked,
+    'admin:activity': onAdminActivity,
+    odds: onOdds,
+    'market:status': onMarketStatus,
+    'match:update': onMatchUpdate,
+    'match:goal': onGoal,
+    'match:list': onMatchList,
+  };
+  for (const [event, fn] of Object.entries(handlers)) ctx.bus.on(event, fn);
 
   return {
     io,
     close() {
-      ctx.bus.off('balance', onBalance);
-      ctx.bus.off('session:revoked', onRevoked);
-      ctx.bus.off('admin:activity', onAdminActivity);
+      for (const [event, fn] of Object.entries(handlers)) ctx.bus.off(event, fn);
       return io.close();
     },
   };
