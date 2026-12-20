@@ -21,7 +21,7 @@ DEMO sports betting and casino, virtual ALL only. Companion files: [`schema.sql`
 
 **CSRF:** no package (`csurf` is deprecated). Synchronizer token kept in the session, sent as `X-CSRF-Token`, compared with `crypto.timingSafeEqual`. Together with `SameSite=Strict` this covers state-changing routes. Socket connections check `Origin`.
 
-**Single process.** The match scheduler, odds engine and crash loop are in-process singletons, and SQLite has one writer. `ecosystem.config.js` therefore runs **one instance in fork mode** (never cluster). Behind nginx with HTTPS on the VPS; `trust proxy` = 1 and `Secure` cookies in production.
+**Single process.** The match scheduler, odds engine and crash loop are in-process singletons, and SQLite has one writer. `ecosystem.config.cjs` therefore runs **one instance in fork mode** (never cluster). Behind nginx with HTTPS on the VPS; `trust proxy` = 1 and `Secure` cookies in production.
 
 ## 2. Folder tree
 
@@ -30,7 +30,7 @@ The repository root is the GitHub profile repo (its `README.md` shows on the pro
 ```
 kck-zone/
 ├─ package.json            scripts: start, dev, seed, reset-db, test, check:ledger
-├─ .env.example  .gitignore  ecosystem.config.js  README.md  STATUS.md
+├─ .env.example  .gitignore  ecosystem.config.cjs  README.md  STATUS.md
 ├─ docs/                   PLAN.md, schema.sql, API.md
 ├─ data/                   kck.db (gitignored)
 ├─ server/
