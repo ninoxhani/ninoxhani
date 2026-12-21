@@ -3,7 +3,7 @@ import { AppError } from '../lib/errors.js';
 
 const DEFAULTS = {
   auth: { windowMs: 15 * 60_000, limit: 10 }, // login / register per IP
-  action: { windowMs: 60_000, limit: 60 }, // bets / game actions per user
+  action: { windowMs: 60_000, limit: 120 }, // bets / game actions per user (a Mines round can need 25 clicks)
   admin: { windowMs: 60_000, limit: 300 },
 };
 

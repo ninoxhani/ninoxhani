@@ -56,7 +56,7 @@ export function createApp(ctx, { rateLimits, log = console } = {}) {
   api.use('/sports', sportsRoutes(ctx));
   api.use('/bets', betRoutes(ctx, limiters));
   api.use('/games', gameRoutes(ctx, limiters));
-  api.use('/fair', fairRoutes(ctx));
+  api.use('/fair', fairRoutes(ctx, limiters));
   api.use('/admin', adminRoutes(ctx, limiters));
   api.use(apiNotFound);
   app.use('/api', api);

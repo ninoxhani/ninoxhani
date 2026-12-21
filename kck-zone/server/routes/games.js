@@ -80,20 +80,20 @@ export function gameRoutes(ctx, limiters) {
     }),
     (req, res) => res.json({ bet: ctx.crash.placeBet(req.user.id, req.valid.body) }),
   );
-  r.post('/crash/cashout', requireUser, validate({ body: z.strictObject({ slot: z.union([z.literal(1), z.literal(2)]) }) }), (req, res) =>
+  r.post('/crash/cashout', ...user, validate({ body: z.strictObject({ slot: z.union([z.literal(1), z.literal(2)]) }) }), (req, res) =>
     res.json({ cashout: ctx.crash.cashout(req.user.id, req.valid.body) }),
   );
 
   return r;
 }
 
-export function fairRoutes(ctx) {
+export function fairRoutes(ctx, limiters) {
   const r = Router();
   r.get('/seed', requireUser, (req, res) => res.json(ctx.fair.publicSeed(req.user.id)));
-  r.put('/client-seed', requireUser, validate({ body: z.strictObject({ clientSeed: z.string().min(1).max(64) }) }), (req, res) =>
+  r.put('/client-seed', requireUser, limiters.action, validate({ body: z.strictObject({ clientSeed: z.string().min(1).max(64) }) }), (req, res) =>
     res.json(ctx.fair.rotate(req.user.id, req.valid.body.clientSeed)),
   );
-  r.post('/rotate', requireUser, (req, res) => res.json(ctx.fair.rotate(req.user.id)));
+  r.post('/rotate', requireUser, limiters.action, (req, res) => res.json(ctx.fair.rotate(req.user.id)));
   r.get('/rounds/:id', requireUser, validate({ params: z.strictObject({ id: z.coerce.number().int().positive() }) }), (req, res) =>
     res.json({ round: ctx.games.getRound(req.user.id, req.valid.params.id) }),
   );
