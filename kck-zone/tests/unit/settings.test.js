@@ -74,3 +74,23 @@ describe('settings', () => {
     assert.deepEqual(migrate(env.ctx.db), []);
   });
 });
+
+describe('config', () => {
+  test('dev session secret is generated once and reused (logins survive a restart)', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { loadConfig } = await import('../../server/config.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kck-secret-'));
+    try {
+      const opts = { __skipDotenv: true, NODE_ENV: 'development', DB_PATH: path.join(dir, 'kck.db'), SESSION_SECRET: '' };
+      const a = loadConfig(opts).sessionSecret;
+      const b = loadConfig(opts).sessionSecret;
+      assert.equal(a, b);
+      assert.equal(a.length, 64);
+      assert.throws(() => loadConfig({ ...opts, NODE_ENV: 'production' }), /SESSION_SECRET/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

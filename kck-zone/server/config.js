@@ -2,6 +2,7 @@
 // so `npm start` works no matter which folder PowerShell is in.
 import path from 'node:path';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -39,11 +40,11 @@ export function loadConfig(overrides = {}) {
   const env = EnvSchema.parse({ ...process.env, ...rest });
 
   const isProd = env.NODE_ENV === 'production';
+  const dbPath = env.DB_PATH === ':memory:' ? ':memory:' : path.resolve(ROOT_DIR, env.DB_PATH);
   let sessionSecret = env.SESSION_SECRET;
   if (!sessionSecret || sessionSecret.length < 32) {
     if (isProd) throw new Error('SESSION_SECRET must be set (at least 32 characters) in production.');
-    // Dev/test: random per process. Sessions do not survive a restart, which is fine locally.
-    sessionSecret = crypto.randomBytes(32).toString('hex');
+    sessionSecret = devSessionSecret(dbPath);
   }
   if (isProd && env.BCRYPT_COST < 12) throw new Error('BCRYPT_COST must be >= 12 in production.');
 
@@ -53,7 +54,7 @@ export function loadConfig(overrides = {}) {
     isTest: env.NODE_ENV === 'test',
     host: env.HOST,
     port: env.PORT,
-    dbPath: env.DB_PATH === ':memory:' ? ':memory:' : path.resolve(ROOT_DIR, env.DB_PATH),
+    dbPath,
     sessionSecret,
     sessionMaxAgeMs: env.SESSION_MAX_AGE_HOURS * 3600_000,
     trustProxy: env.TRUST_PROXY,
@@ -65,4 +66,24 @@ export function loadConfig(overrides = {}) {
     oddsProvider: env.ODDS_PROVIDER,
     rateLimitDisabled: env.RATE_LIMIT_DISABLED,
   };
+}
+
+/**
+ * Development only: when SESSION_SECRET is not set, generate one once and keep it next to the database
+ * (data/.session-secret, gitignored with data/), so logins survive a restart. In-memory DBs (tests) get a
+ * random secret per process.
+ */
+function devSessionSecret(dbPath) {
+  if (dbPath === ':memory:') return crypto.randomBytes(32).toString('hex');
+  const file = path.join(path.dirname(dbPath), '.session-secret');
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim();
+    if (existing.length >= 32) return existing;
+  } catch {
+    /* create below */
+  }
+  const secret = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, secret, { mode: 0o600 });
+  return secret;
 }
