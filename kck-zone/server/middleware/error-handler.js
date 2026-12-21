@@ -28,6 +28,11 @@ export function errorHandler(log = console) {
     if (err?.type === 'entity.too.large') {
       return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'Body too large' } });
     }
+    // Errors from Express itself (e.g. static file not found) carry a 4xx status.
+    const status = Number(err?.status ?? err?.statusCode);
+    if (status >= 400 && status < 500) {
+      return res.status(status).json({ error: { code: status === 404 ? 'NOT_FOUND' : `HTTP_${status}`, message: 'Request error' } });
+    }
     log.error('[error]', req.method, req.originalUrl, err);
     res.status(500).json({ error: { code: 'INTERNAL', message: 'Internal server error' } });
   };

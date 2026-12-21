@@ -14,6 +14,7 @@ import { sportsRoutes } from './routes/sports.js';
 import { betRoutes } from './routes/bets.js';
 
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+const FONT_DIR = path.join(ROOT_DIR, 'node_modules', '@fontsource-variable', 'inter', 'files');
 
 /**
  * Express app without listen(); supertest drives it directly.
@@ -57,6 +58,7 @@ export function createApp(ctx, { rateLimits, log = console } = {}) {
   api.use(apiNotFound);
   app.use('/api', api);
 
+  app.use('/fonts', express.static(FONT_DIR, { maxAge: config.isProd ? '30d' : 0, fallthrough: false }));
   app.use(express.static(PUBLIC_DIR, { index: false, maxAge: config.isProd ? '1h' : 0 }));
   // SPA shells: admin under /admin, client everywhere else (History-API routing on the client).
   app.use((req, res, next) => {

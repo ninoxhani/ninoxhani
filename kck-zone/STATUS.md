@@ -2,13 +2,33 @@
 
 DEMO — virtual money only / DEMO — vetëm para virtuale.
 
-**Current phase:** 3 — Betting & settlement: **done**. Next: Phase 4 (client UI).
+**Current phase:** 4 — Client UI: **done**. Next: Phase 5 (admin UI + dashboard API).
 **Last updated:** 2026-12-20
 
 Phase 0 decisions approved by the owner: project in `kck-zone/`; custom session store + CSRF; single pm2
 instance; re-settlement debit capped at balance + audit; roulette edge fixed 2.70 % (on/off only);
 crash round aborted + refunded on restart; odds rounded down; fictional leagues Orion / Meteor / Neon / Vertigo.
 Owner's emphasis: live matches/games must update in real time, and the odds part needs extra care.
+
+## Implemented — Phase 4 (client UI, `public/`)
+- Plain HTML/CSS/ES modules, no build step, strict CSP (no inline JS/CSS; every interpolated value escaped by
+  the `html` template helper). Inter self-hosted from `@fontsource-variable/inter` at `/fonts`.
+- Bilingual Shqip/English (`public/i18n/*.json`, 186 keys, toggle in the header, default Albanian, saved to the
+  profile). DEMO banner on every page, "no monetary value" footer.
+- Header: text logo "KÇK Zone", live balance (socket, flashes green/red), language toggle, user menu.
+  Bottom navigation on mobile (Sports, Live, Casino, My bets, Profile); top navigation on desktop.
+- Sports: tabs All / Live / Upcoming, league filter, rows with 1X2 + O/U 2.5 + BTTS and "+N" to the match page,
+  kickoff countdown, live minute/score; odds flash green/red on change, suspended markets show a lock; list
+  refreshes on kickoff / full time / new fixtures.
+- Match page: header with score, minute, HT score and goal list; all 22 markets grouped in collapsible sections.
+- Bet slip: sidebar ≥1100 px, bottom drawer + floating button on mobile; single / multiple toggle; per-bet stakes
+  for several singles; quick stakes 50/100/200/500; total odds and potential win computed with the server's integer
+  rules; follows live odds of its selections (old price struck through); "accept any odds changes" option;
+  ODDS_CHANGED → shows new prices with "Accept and place"; clear translated errors; persisted in localStorage.
+- My bets (open / settled, live refresh), Transactions (own ledger, load more), Profile (language, password,
+  logout), Login / Register, Casino lobby (games arrive in Phase 6). Toasts for bet settlement and connection loss.
+- Accessibility: skip link, focus moved to the page heading on navigation, visible focus, aria-labels on odds
+  buttons (match, market, selection, price), aria-pressed for slip state, reduced-motion support.
 
 ## Implemented — Phase 3 (betting, settlement, admin match control)
 - **Placement** (`services/betting.js`, `POST /api/bets`): singles and multiples (2–10 legs, never two legs of
@@ -85,7 +105,13 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   client/admin pages with the DEMO banner.
 
 ## Tested
-- `npm test`: **133 tests, 133 pass, 0 fail** (Linux, Node 22.23.5). Phase 3 adds:
+- `npm test`: **136 tests, 136 pass, 0 fail** (Linux, Node 22.23.5). Phase 4 adds an i18n test (both languages
+  have the same keys; every key used in the client exists).
+- **Browser (Chromium via Playwright, real server):** mobile 390 px and desktop 1440 px: home renders 12 fixtures,
+  register → 500 ALL in the header, odds click → slip → place → 450 ALL, My bets shows the bet, match page shows all
+  markets, desktop sidebar slip with a 2-leg multiple; on a live match the minute advanced 4' → 6' and 22 odds
+  buttons flashed within 15 s without reload; **0 console errors**.
+- Phase 3 added:
   - money math (multiple rounding, BigInt 10×500.00), bet outcome rules;
   - placement: debit via ledger, 10 validation errors with no side effects, 401 anonymous, odds-changed 409 /
     accept, idempotent replays (5 parallel identical requests → 1 bet, charged once), key reuse conflict,
@@ -139,7 +165,7 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   bets and games to report on.
 
 ## Missing (by phase)
-- Phase 4 — Client UI. Phase 5 — Admin UI + dashboard API.
+- Phase 5 — Admin UI + dashboard API.
 - Phase 6 — Games (Dice, Roulette, Mines, KÇK Rocket), provably fair, `/fair` + tests.
 - Phase 7 — Hardening, full test run, optional extra game.
 
@@ -155,4 +181,4 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
 - Admin ledger rows use `reference_type='admin'`, `reference_id=<admin id>`; the audit row holds the ledger id.
 
 ## Next step
-- Phase 4: client UI (sports live/upcoming, match page, bet slip, my bets, transactions, profile, i18n).
+- Phase 5: admin panel UI and dashboard API.
