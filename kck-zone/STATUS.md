@@ -2,13 +2,33 @@
 
 DEMO — virtual money only / DEMO — vetëm para virtuale.
 
-**Current phase:** 5 — Admin UI: **done** (Phase 6 was done first so the dashboard reports games). Next: Phase 7 (hardening, full E2E, README).
-**Last updated:** 2026-12-20
+**Current phase:** 7 — Hardening & final verification: **done. All phases 0–7 complete.**
+**Last updated:** 2026-12-21
 
 Phase 0 decisions approved by the owner: project in `kck-zone/`; custom session store + CSRF; single pm2
 instance; re-settlement debit capped at balance + audit; roulette edge fixed 2.70 % (on/off only);
 crash round aborted + refunded on restart; odds rounded down; fictional leagues Orion / Meteor / Neon / Vertigo.
 Owner's emphasis: live matches/games must update in real time, and the odds part needs extra care.
+
+## Definition of done — verified
+| Requirement | Evidence |
+|---|---|
+| Fresh clone: `npm install && npm run seed && npm start` works | Done on a fresh `git clone` of the branch (Linux): install, seed, start; `npm test` 159/159 in the clone |
+| Register → 500 ALL, 50 ALL bet, settles automatically, balance + ledger correct | Browser run on the fresh clone (1-minute matches): 500 → 450, bet settled at full time (lost 0-1), ledger `signup_bonus +500, bet_stake −50`, `check:ledger` OK |
+| Admin credits 1000 ALL with reason; user sees it live; ledger + audit | Browser: player tab 500 → 1 500 ALL without reload; ledger `admin_credit` with `created_by`; audit `balance.credit` |
+| Odds and live scores update without reload, continuously | Browser: minute 4' → 6' and 22 odds flashes in 15 s; scheduler keeps ≥ 12 fixtures |
+| All four games work with provably-fair verification | Browser: Dice, Roulette, Mines, KÇK Rocket played; `/fair` re-computed dice and crash (✔); API tests re-compute every game after seed rotation |
+| All tests pass; ledger integrity passes | `npm test` **159 / 159**; `npm run check:ledger` OK after every E2E run |
+| Restart safety | Fresh-clone run: `kill -9` at 40' of a live match, restart → match caught up, 0 goal/event mismatches, 0 double full-time events, 0 double payouts |
+
+## Implemented — Phase 7 (hardening)
+- Rate limits added to KÇK Rocket REST cash-out and seed rotation; action limit 120/min per user.
+- Development session secret generated once into `data/.session-secret` (logins survive restarts; production still
+  requires `SESSION_SECRET`). Found by the E2E run, covered by a test.
+- Security review: no inline styles/scripts (strict CSP holds), every `innerHTML` path uses escaped templates,
+  admin routes 403 for clients (walked by a test), CSRF on all mutations, generic login errors, lockout.
+- README rewritten: Windows PowerShell quick start, configuration, VPS + pm2 + nginx (WebSocket) + HTTPS,
+  troubleshooting.
 
 ## Implemented — Phase 5 (admin panel, `public/admin/`)
 - Separate admin login (`/admin`, `POST /api/admin/login`; client accounts get the generic error); every admin
@@ -143,7 +163,8 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   client/admin pages with the DEMO banner.
 
 ## Tested
-- `npm test`: **158 tests, 158 pass, 0 fail** (Linux, Node 22.23.5). Phase 5 adds the dashboard test (per-product
+- `npm test`: **159 tests, 159 pass, 0 fail** (Linux, Node 22.23.5; ~10 s). Phase 7 adds the session-secret test.
+- Phase 5 added the dashboard test (per-product
   stakes/payouts/GGR equal the ledger; exposure; users; virtual supply; admin rounds endpoint).
 - **Browser, Phase 5:** a client account is refused at the admin login; admin dashboard; user detail → credit
   1000 ALL with reason + confirmation → **the player's open tab showed 500 → 1 500 ALL without reload**; match page:
@@ -217,23 +238,30 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   your machine.
 
 ## Partial
-- Rate limiter `action` (bets/games) exists but has no routes yet (Phase 3/6).
-- Admin dashboard API (`/api/admin/dashboard`) not built yet — planned with the admin UI (Phase 5), when there are
-  bets and games to report on.
+- Nothing known to be half-done.
 
-## Missing (by phase)
-- Phase 7 — Hardening, full test run, optional extra game.
+## Missing
+- Optional extra game (Plinko or Keno) from Phase 7 — not built (it was marked "if time allows").
+- **Not tested on Windows 11 yet**: every run so far was on Linux (Node 22). Paths, scripts and the npm test glob
+  are written for PowerShell/cmd, but please run `npm install`, `npm test`, `npm run seed`, `npm start` once.
 
 ## Out of scope for v1 (future)
-- Cash-out on sports bets. Paying bets on markets decided before full time. Real-data odds provider
-  (interface prepared in Phase 2; needs a licensed feed).
+- Cash-out on sports bets. Paying bets on markets decided before full time (they settle at full time).
+- Real-data fixtures/odds provider: the `OddsProvider` interface is ready (`ODDS_PROVIDER` in `.env`); it needs a
+  licensed data feed and an API key. Scraping bookmakers is excluded.
 
 ## Known issues / notes
-- Deviation from the spec: pm2 file is `ecosystem.config.cjs` (the project uses ES modules, so a `.js` config
-  would not load in pm2).
-- In development, if `SESSION_SECRET` is empty a random one is generated per start, so logins do not survive a
-  restart. Set it in `.env` to keep sessions. In production it is required (startup fails without it).
+- pm2 file is `ecosystem.config.cjs` (ES-module project; a `.js` config would not load) — deviation from the spec.
 - Admin ledger rows use `reference_type='admin'`, `reference_id=<admin id>`; the audit row holds the ledger id.
+- Re-settlement debits are capped at the user's balance (approved rule); the uncollected part is reported to the
+  admin and stored in the audit log.
+- Crash multipliers are capped at 10 000x and payouts at `max_payout`; floating-point rounding can make a crash
+  point 0.01x lower than exact real arithmetic (same result on server and verifier).
+- Data grows over time (≈ 8 finished matches per hour with their markets). Fine for a demo; an archive/cleanup
+  job for old matches without bets would be a sensible future addition.
+- The KÇK Rocket player list shows usernames publicly (by design, like the spec's "live list of players").
+- Admin block / void ask for the reason with the browser's `prompt()` dialog (functional, not styled).
 
 ## Next step
-- Phase 7: hardening, full test run, end-to-end run of the definition of done, README, pm2.
+- Run it once on Windows 11 and report anything that differs. Optional next work: Plinko/Keno, old-match archive,
+  real-data provider.
