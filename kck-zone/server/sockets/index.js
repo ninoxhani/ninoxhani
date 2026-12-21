@@ -76,8 +76,14 @@ export function attachSockets(httpServer, ctx, sessionMiddleware) {
   const onGoal = toMatchAndList('match:goal');
   const onMatchList = (e) => io.to('sports').emit('match:list', e);
 
+  const onBetPlaced = (e) => io.to(`user:${e.userId}`).emit('bet:placed', { betId: e.bet.id, status: e.bet.status });
+  const onBetSettled = (e) =>
+    io.to(`user:${e.userId}`).emit('bet:settled', { betId: e.betId, status: e.status, payout: e.payout });
+
   const handlers = {
     balance: onBalance,
+    'bet:placed': onBetPlaced,
+    'bet:settled': onBetSettled,
     'session:revoked': onRevoked,
     'admin:activity': onAdminActivity,
     odds: onOdds,

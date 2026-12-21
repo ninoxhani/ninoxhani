@@ -2,13 +2,32 @@
 
 DEMO — virtual money only / DEMO — vetëm para virtuale.
 
-**Current phase:** 2 — Odds engine & live matches: **done**. Next: Phase 3 (betting + settlement).
+**Current phase:** 3 — Betting & settlement: **done**. Next: Phase 4 (client UI).
 **Last updated:** 2026-12-20
 
 Phase 0 decisions approved by the owner: project in `kck-zone/`; custom session store + CSRF; single pm2
 instance; re-settlement debit capped at balance + audit; roulette edge fixed 2.70 % (on/off only);
 crash round aborted + refunded on restart; odds rounded down; fictional leagues Orion / Meteor / Neon / Vertigo.
 Owner's emphasis: live matches/games must update in real time, and the odds part needs extra care.
+
+## Implemented — Phase 3 (betting, settlement, admin match control)
+- **Placement** (`services/betting.js`, `POST /api/bets`): singles and multiples (2–10 legs, never two legs of
+  one match), all checks in one BEGIN IMMEDIATE transaction against server state: account active, market open,
+  match not suspended, selection available, stake min/max, balance, max payout (with a max-stake hint).
+  Client odds are only compared: a difference → **409 ODDS_CHANGED** with the new prices and nothing written;
+  `acceptOddsChanges` places at the server price. Idempotency key per user: replays return the original bet,
+  a different body with the same key → 409. Multiple total = product rounded down to 0.01 (BigInt).
+- **Settlement** (`services/settlement.js`): one idempotent `settleMatch` — selection results from the same
+  `resolve` rules as pricing; bets re-evaluated and only the credit difference booked (first time
+  `bet_win`/`bet_refund`, corrections `bet_resettle`). A lost leg settles a multiple at once; void legs count
+  1.00; all-void → refund; DNB draw → refund. Runs inside the same transaction that finishes the match.
+- **Re-settlement** on admin result override: winners debited / losers credited; debits capped at the balance,
+  the uncollected rest returned to the admin and written in the audit log (approved Phase 0 rule).
+- **Admin match API**: list/filter, detail with per-selection liability, manual match, set/override result,
+  void, suspend/reopen match or market, manual odds override/clear (an override that would give players an edge
+  makes the selection unavailable), teams, bets list. Every action audited.
+- **My bets**: `GET /api/me/bets?status=open|settled|won|lost|void`, `GET /api/me/bets/:id`. Socket events
+  `bet:placed`, `bet:settled` to the user's room.
 
 ## Implemented — Phase 2 (odds engine, matches, sports API)
 - **Goal model** (`server/services/odds/model.js`): λ from fictional team ratings (home advantage), each half an
@@ -66,7 +85,17 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   client/admin pages with the DEMO banner.
 
 ## Tested
-- `npm test`: **116 tests, 116 pass, 0 fail** (Linux, Node 22.23.5). Phase 2 adds:
+- `npm test`: **133 tests, 133 pass, 0 fail** (Linux, Node 22.23.5). Phase 3 adds:
+  - money math (multiple rounding, BigInt 10×500.00), bet outcome rules;
+  - placement: debit via ledger, 10 validation errors with no side effects, 401 anonymous, odds-changed 409 /
+    accept, idempotent replays (5 parallel identical requests → 1 bet, charged once), key reuse conflict,
+    **20 parallel bets on 500 ALL → exactly 10**, multiple totals, max payout, suspended market, manual odds,
+    edge-giving override → unavailable;
+  - **settlement of a bet on every selection of a match for HT 1-0 / FT 2-1 and HT 0-0 / FT 5-5** (incl. CS other,
+    DNB refunds, AH, HT/FT, team totals), balance = expected payouts, idempotent re-run books nothing, automatic
+    settlement at simulated full time, multiples with lost/void legs, void match refunds, **re-settlement with a
+    capped debit + audit and flip-back**, ledger integrity after each; admin liability, manual match, validation.
+- Phase 2 added:
   - model: Poisson vectors, distribution sums to 1 in 8 pre-match/in-play states, FT goals exactly Poisson(λ),
     HT = Poisson(0.45λ), simulator minute rates add up to λ;
   - every market's fair probabilities sum to 1 (double chance to 2) in all states; cross-market identities
@@ -110,8 +139,6 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   bets and games to report on.
 
 ## Missing (by phase)
-- Phase 3 — Betting (singles/multiples, odds-change handling, idempotency) + settlement (all markets, voids,
-  re-settlement) + tests.
 - Phase 4 — Client UI. Phase 5 — Admin UI + dashboard API.
 - Phase 6 — Games (Dice, Roulette, Mines, KÇK Rocket), provably fair, `/fair` + tests.
 - Phase 7 — Hardening, full test run, optional extra game.
@@ -128,4 +155,4 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
 - Admin ledger rows use `reference_type='admin'`, `reference_id=<admin id>`; the audit row holds the ledger id.
 
 ## Next step
-- Phase 3: bet placement (singles/multiples, odds-change handling, idempotency) and settlement on the finished hook.
+- Phase 4: client UI (sports live/upcoming, match page, bet slip, my bets, transactions, profile, i18n).

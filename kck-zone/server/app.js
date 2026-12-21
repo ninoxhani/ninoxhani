@@ -11,6 +11,7 @@ import { authRoutes } from './routes/auth.js';
 import { meRoutes } from './routes/me.js';
 import { adminRoutes } from './routes/admin/index.js';
 import { sportsRoutes } from './routes/sports.js';
+import { betRoutes } from './routes/bets.js';
 
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 
@@ -51,6 +52,7 @@ export function createApp(ctx, { rateLimits, log = console } = {}) {
   api.use('/auth', authRoutes(ctx, limiters));
   api.use('/me', meRoutes(ctx));
   api.use('/sports', sportsRoutes(ctx));
+  api.use('/bets', betRoutes(ctx, limiters));
   api.use('/admin', adminRoutes(ctx, limiters));
   api.use(apiNotFound);
   app.use('/api', api);

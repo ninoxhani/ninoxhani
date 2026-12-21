@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { requireAdmin, startUserSession, saveSession } from '../../middleware/auth.js';
 import { ensureCsrfToken } from '../../middleware/csrf.js';
-import { unauthorized } from '../../lib/errors.js';
+import { unauthorized, notFound } from '../../lib/errors.js';
 import { ledgerQuery } from '../me.js';
 
 const idParam = z.strictObject({ id: z.coerce.number().int().positive() });
@@ -41,6 +41,11 @@ export function adminSubRouters(ctx) {
     { mount: '/users', router: usersRouter(ctx) },
     { mount: '/settings', router: settingsRouter(ctx) },
     { mount: '/audit', router: auditRouter(ctx) },
+    { mount: '/matches', router: matchesRouter(ctx) },
+    { mount: '/markets', router: marketsRouter(ctx) },
+    { mount: '/selections', router: selectionsRouter(ctx) },
+    { mount: '/teams', router: teamsRouter(ctx) },
+    { mount: '/bets', router: betsRouter(ctx) },
   ];
 }
 
@@ -152,3 +157,119 @@ function auditRouter(ctx) {
   return r;
 }
 
+
+const goals = z.number().int().min(0).max(30);
+
+function matchesRouter(ctx) {
+  const r = Router();
+  r.get(
+    '/',
+    validate({
+      query: z.strictObject({
+        status: z.enum(['scheduled', 'live', 'finished', 'void']).optional(),
+        league: z.string().max(60).optional(),
+        from: z.coerce.number().int().optional(),
+        to: z.coerce.number().int().optional(),
+        page: z.coerce.number().int().min(1).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(50),
+      }),
+    }),
+    (req, res) => res.json(ctx.matchAdmin.listMatches(req.valid.query)),
+  );
+  r.post(
+    '/',
+    validate({
+      body: z.strictObject({
+        homeTeamId: z.number().int().positive(),
+        awayTeamId: z.number().int().positive(),
+        kickoffAt: z.number().int().positive(),
+      }),
+    }),
+    (req, res) => {
+      const id = ctx.matchAdmin.createManualMatch(req.valid.body, req.user.id, req.ip);
+      res.status(201).json({ match: ctx.sports.getMatch(id) });
+    },
+  );
+  r.get('/:id', validate({ params: idParam }), (req, res) => {
+    const match = ctx.sports.getMatch(req.valid.params.id);
+    if (!match) throw notFoundError();
+    res.json({ match, liability: ctx.matchAdmin.liability(req.valid.params.id) });
+  });
+  r.post(
+    '/:id/result',
+    validate({ params: idParam, body: z.strictObject({ home: goals, away: goals, htHome: goals, htAway: goals }) }),
+    (req, res) => {
+      const result = ctx.matchAdmin.setResult(req.valid.params.id, req.valid.body, req.user.id, req.ip);
+      res.json({ match: ctx.sports.getMatch(req.valid.params.id), ...result });
+    },
+  );
+  r.post('/:id/void', validate({ params: idParam, body: z.strictObject({ reason: reasonSchema }) }), (req, res) => {
+    const result = ctx.matchAdmin.voidMatch(req.valid.params.id, req.valid.body.reason, req.user.id, req.ip);
+    res.json({ match: ctx.sports.getMatch(req.valid.params.id), ...result });
+  });
+  r.post('/:id/suspend', validate({ params: idParam }), (req, res) => {
+    ctx.matchAdmin.setMatchSuspended(req.valid.params.id, true, req.user.id, req.ip);
+    res.json({ match: ctx.sports.getMatch(req.valid.params.id) });
+  });
+  r.post('/:id/reopen', validate({ params: idParam }), (req, res) => {
+    ctx.matchAdmin.setMatchSuspended(req.valid.params.id, false, req.user.id, req.ip);
+    res.json({ match: ctx.sports.getMatch(req.valid.params.id) });
+  });
+  return r;
+}
+
+function marketsRouter(ctx) {
+  const r = Router();
+  r.post('/:id/suspend', validate({ params: idParam }), (req, res) =>
+    res.json({ market: ctx.matchAdmin.setMarketSuspended(req.valid.params.id, true, req.user.id, req.ip) }),
+  );
+  r.post('/:id/reopen', validate({ params: idParam }), (req, res) =>
+    res.json({ market: ctx.matchAdmin.setMarketSuspended(req.valid.params.id, false, req.user.id, req.ip) }),
+  );
+  return r;
+}
+
+function selectionsRouter(ctx) {
+  const r = Router();
+  r.put(
+    '/:id/odds',
+    validate({ params: idParam, body: z.strictObject({ odds: z.number().int().min(101).max(50000) }) }),
+    (req, res) => res.json({ selection: ctx.matchAdmin.setManualOdds(req.valid.params.id, req.valid.body.odds, req.user.id, req.ip) }),
+  );
+  r.delete('/:id/odds', validate({ params: idParam }), (req, res) =>
+    res.json({ selection: ctx.matchAdmin.setManualOdds(req.valid.params.id, null, req.user.id, req.ip) }),
+  );
+  return r;
+}
+
+function teamsRouter(ctx) {
+  const r = Router();
+  r.get('/', (_req, res) =>
+    res.json({
+      teams: ctx.db
+        .prepare('SELECT id, name, short_name AS short, league_name AS league, rating_attack AS attack, rating_defense AS defense FROM teams ORDER BY league_name, name')
+        .all(),
+    }),
+  );
+  return r;
+}
+
+function betsRouter(ctx) {
+  const r = Router();
+  r.get(
+    '/',
+    validate({
+      query: z.strictObject({
+        status: z.enum(['open', 'settled', 'won', 'lost', 'void']).optional(),
+        userId: z.coerce.number().int().positive().optional(),
+        matchId: z.coerce.number().int().positive().optional(),
+        before: z.coerce.number().int().positive().optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      }),
+    }),
+    (req, res) => res.json(ctx.betting.listBets(req.valid.query)),
+  );
+  return r;
+}
+
+const notFoundError = () => notFound('MATCH_NOT_FOUND', 'Match not found');

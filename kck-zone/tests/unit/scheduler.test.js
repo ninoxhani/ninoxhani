@@ -70,7 +70,11 @@ describe('scheduler: fixtures', () => {
     // ratings-based value: stored λ at creation
     assert.ok(Math.abs(after1.lambda_home / m.lambda_home - 1) <= 0.25 + 1e-9);
     assert.ok(events.length > 0 && events.every((e) => e.matchId === m.id && e.changes.length > 0));
-    for (const c of events.flatMap((e) => e.changes)) assert.notEqual(c.o, c.p, 'only real changes are emitted');
+    // Only real changes are emitted: a new price, or an availability flip (which only happens at the
+    // 1.01 / 500.00 clamps, where the engine withdraws a selection that would give the player an edge).
+    for (const c of events.flatMap((e) => e.changes)) {
+      assert.ok(c.o !== c.p || c.o === 101 || c.o === 50000, `no-op change emitted: ${JSON.stringify(c)}`);
+    }
     const hist = count(db, 'SELECT MAX(n) FROM (SELECT COUNT(*) n FROM odds_history GROUP BY selection_id)');
     assert.ok(hist <= 50, 'history pruned to 50 per selection');
   });

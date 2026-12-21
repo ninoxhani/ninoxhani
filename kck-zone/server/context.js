@@ -13,6 +13,9 @@ import { createOddsEngine } from './services/sports/engine.js';
 import { createSportsQueries } from './services/sports/queries.js';
 import { createOddsProvider } from './services/sports/provider.js';
 import { secureRandom } from './lib/rng.js';
+import { createBettingService } from './services/betting.js';
+import { createSettlementService } from './services/settlement.js';
+import { createMatchAdmin } from './services/match-admin.js';
 
 /**
  * @param {{ config: ReturnType<typeof import('./config.js').loadConfig>,
@@ -46,6 +49,13 @@ export function createContext({ config, clock = systemClock, db, rand = secureRa
   const provider = createOddsProvider(config.oddsProvider, {
     db, tx, clock, settings, bus, engine, rand, log, queries: sports,
   });
+  const betting = createBettingService({ db, tx, clock, settings, ledger, bus });
+  const settlement = createSettlementService({ db, tx, clock, ledger, bus, log });
+  // Settlement runs inside the same transaction that finishes the match (minute 90).
+  provider.scheduler.onFinished((matchId) => settlement.settleMatch(matchId));
+  const matchAdmin = createMatchAdmin({
+    db, tx, clock, audit, engine, scheduler: provider.scheduler, settlement, bus,
+  });
 
   return {
     config,
@@ -62,6 +72,9 @@ export function createContext({ config, clock = systemClock, db, rand = secureRa
     sports,
     provider,
     scheduler: provider.scheduler,
+    betting,
+    settlement,
+    matchAdmin,
     close() {
       provider.stop();
       sessionStore.close();
