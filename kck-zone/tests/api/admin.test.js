@@ -213,3 +213,39 @@ describe('admin API', () => {
     assert.equal(res.status, 401);
   });
 });
+
+describe('admin dashboard', () => {
+  let env;
+  let admin;
+  before(async () => {
+    env = setup();
+    env.ctx.scheduler.ensureFixtures();
+    admin = await createAdminAgent(env.ctx, env.app);
+  });
+  after(() => env.close());
+
+  test('stakes, payouts and GGR per product agree with the ledger; open-bet exposure; users', async () => {
+    const p = await registerClient(env.app, 'dash_player');
+    const m = env.ctx.sports.getMatch(env.ctx.sports.listMatches({ status: 'upcoming' })[0].id);
+    const s = m.markets[0].selections[0];
+    const betRes = await p.send('post', '/api/bets', { type: 'single', stake: 100, selections: [{ selectionId: s.id, odds: s.odds }], idempotencyKey: 'dash-bet-1' });
+    assert.equal(betRes.status, 201);
+    const dice = await p.send('post', '/api/games/dice/roll', { stake: 50, target: 5000, direction: 'under', idempotencyKey: 'dash-dice-1' });
+    const res = await admin.get('/api/admin/dashboard?range=today');
+    assert.equal(res.status, 200);
+    const d = res.body;
+    assert.equal(d.byProduct.sports.stakes, 100);
+    assert.equal(d.byProduct.sports.payouts, 0);
+    assert.equal(d.byProduct.dice.stakes, 50);
+    assert.equal(d.byProduct.dice.payouts, dice.body.round.payout);
+    assert.equal(d.byProduct.dice.ggr, 50 - dice.body.round.payout);
+    assert.equal(d.total.stakes, 150);
+    assert.deepEqual([d.openBets.count, d.openBets.stake, d.openBets.exposure], [1, 100, betRes.body.bet.potentialWin]);
+    assert.equal(d.users.total, 1);
+    assert.equal(d.users.active, 1);
+    assert.equal(d.virtualSupply, 500 - 150 + dice.body.round.payout);
+    const rounds = await admin.get(`/api/admin/users/${p.user.id}/rounds`);
+    assert.equal(rounds.body.items.length, 1);
+    assert.equal((await admin.get('/api/admin/dashboard?range=7d')).body.range, '7d');
+  });
+});

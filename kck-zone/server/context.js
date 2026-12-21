@@ -19,6 +19,7 @@ import { createMatchAdmin } from './services/match-admin.js';
 import { createFairService } from './services/games/fair.js';
 import { createInstantGames } from './services/games/instant.js';
 import { createCrashGame } from './services/games/crash.js';
+import { createDashboard } from './services/dashboard.js';
 
 /**
  * @param {{ config: ReturnType<typeof import('./config.js').loadConfig>,
@@ -84,6 +85,7 @@ export function createContext({ config, clock = systemClock, db, rand = secureRa
     fair,
     games,
     crash,
+    dashboard: createDashboard({ db, clock }),
     close() {
       provider.stop();
       crash.stop();

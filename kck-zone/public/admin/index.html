@@ -5,13 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>KÇK Zone — Admin (DEMO)</title>
-  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
 </head>
-<body>
-  <div class="demo-banner" role="note">DEMO — vetëm para virtuale · DEMO — virtual money only</div>
-  <main class="placeholder">
-    <h1>KÇK Zone — Admin</h1>
-    <p>Paneli i adminit vjen në Fazën 5. API-ja e adminit është gati: /api/admin/*</p>
-  </main>
+<body class="admin">
+  <a class="skip" href="#app" data-i18n="app.skip">Kalo te përmbajtja</a>
+  <div class="demo-banner" role="note" data-i18n="demo.banner">DEMO — vetëm para virtuale · pa vlerë monetare</div>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="logo" href="/admin" data-link aria-label="KÇK Zone Admin">
+        <span class="logo__mark" aria-hidden="true">K</span><span class="logo__text">KÇK <b>Admin</b></span>
+      </a>
+      <nav class="topnav admin-nav" aria-label="Admin" data-admin-nav hidden>
+        <a href="/admin" data-link data-nav="dashboard" data-i18n="admin.nav.dashboard">Paneli</a>
+        <a href="/admin/users" data-link data-nav="users" data-i18n="admin.nav.users">Përdoruesit</a>
+        <a href="/admin/matches" data-link data-nav="matches" data-i18n="admin.nav.matches">Ndeshjet</a>
+        <a href="/admin/settings" data-link data-nav="settings" data-i18n="admin.nav.settings">Cilësimet</a>
+        <a href="/admin/audit" data-link data-nav="audit" data-i18n="admin.nav.audit">Auditimi</a>
+      </nav>
+      <div class="topbar__right">
+        <button type="button" class="lang" data-lang-toggle data-i18n="header.lang" data-i18n-aria="header.langTitle">EN</button>
+        <span class="admin-user" data-admin-user></span>
+        <button type="button" class="btn btn--ghost btn--sm" data-admin-logout hidden data-i18n="header.logout">Dil</button>
+      </div>
+    </div>
+  </header>
+  <main id="app" class="admin-main" tabindex="-1"></main>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
 </body>
 </html>

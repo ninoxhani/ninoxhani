@@ -3,7 +3,7 @@ import { io } from '/socket.io/socket.io.esm.min.js';
 import { state, emit } from './store.js';
 
 const FORWARD = [
-  'balance', 'bet:placed', 'bet:settled', 'session:revoked',
+  'balance', 'bet:placed', 'bet:settled', 'session:revoked', 'admin:activity',
   'odds', 'market:status', 'match:update', 'match:goal', 'match:list',
   'crash:state', 'crash:betting', 'crash:start', 'crash:tick', 'crash:bet', 'crash:cashout', 'crash:end',
 ];

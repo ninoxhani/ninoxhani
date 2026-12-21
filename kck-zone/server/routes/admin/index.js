@@ -46,6 +46,7 @@ export function adminSubRouters(ctx) {
     { mount: '/selections', router: selectionsRouter(ctx) },
     { mount: '/teams', router: teamsRouter(ctx) },
     { mount: '/bets', router: betsRouter(ctx) },
+    { mount: '/dashboard', router: dashboardRouter(ctx) },
   ];
 }
 
@@ -69,6 +70,19 @@ function usersRouter(ctx) {
   r.get('/:id', validate({ params: idParam }), (req, res) => {
     res.json({ user: ctx.users.detail(req.valid.params.id) });
   });
+
+  r.get(
+    '/:id/rounds',
+    validate({ params: idParam, query: z.strictObject({ game: z.enum(['dice', 'roulette', 'mines', 'crash']).optional() }) }),
+    (req, res) => {
+      ctx.users.detail(req.valid.params.id);
+      const game = req.valid.query.game;
+      const rows = ctx.db
+        .prepare(`SELECT * FROM game_rounds WHERE user_id = ? ${game ? 'AND game = ?' : ''} ORDER BY id DESC LIMIT 50`)
+        .all(...[req.valid.params.id, ...(game ? [game] : [])]);
+      res.json({ items: rows.map((r) => ctx.games.publicRound(r)) });
+    },
+  );
 
   r.get('/:id/ledger', validate({ params: idParam, query: ledgerQuery }), (req, res) => {
     ctx.users.detail(req.valid.params.id); // 404 if missing
@@ -273,3 +287,11 @@ function betsRouter(ctx) {
 }
 
 const notFoundError = () => notFound('MATCH_NOT_FOUND', 'Match not found');
+
+function dashboardRouter(ctx) {
+  const r = Router();
+  r.get('/', validate({ query: z.strictObject({ range: z.enum(['today', '7d']).default('today') }) }), (req, res) =>
+    res.json(ctx.dashboard.summary(req.valid.query.range)),
+  );
+  return r;
+}

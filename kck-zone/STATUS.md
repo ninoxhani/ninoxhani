@@ -2,13 +2,30 @@
 
 DEMO — virtual money only / DEMO — vetëm para virtuale.
 
-**Current phase:** 6 — Casino games: **done** (done before Phase 5 so the admin dashboard can report game figures). Next: Phase 5 (admin UI + dashboard API).
+**Current phase:** 5 — Admin UI: **done** (Phase 6 was done first so the dashboard reports games). Next: Phase 7 (hardening, full E2E, README).
 **Last updated:** 2026-12-20
 
 Phase 0 decisions approved by the owner: project in `kck-zone/`; custom session store + CSRF; single pm2
 instance; re-settlement debit capped at balance + audit; roulette edge fixed 2.70 % (on/off only);
 crash round aborted + refunded on restart; odds rounded down; fictional leagues Orion / Meteor / Neon / Vertigo.
 Owner's emphasis: live matches/games must update in real time, and the odds part needs extra care.
+
+## Implemented — Phase 5 (admin panel, `public/admin/`)
+- Separate admin login (`/admin`, `POST /api/admin/login`; client accounts get the generic error); every admin
+  API route requires role=admin (walked by a test: 401 anonymous / 403 client).
+- **Dashboard** (`GET /api/admin/dashboard?range=today|7d`, figures from the ledger): users total / active / new,
+  open bets + exposure, stakes / payouts / virtual GGR / hold for sports and each game, admin credits/debits,
+  live & upcoming matches, virtual ALL held by players; refresh every 15 s + live activity feed (big bets,
+  big wins, balance adjustments over the `admins` socket room).
+- **Users**: search + status filter + paging; detail with balance and ledger-consistency check; credit / debit with
+  required reason and confirmation dialog (cannot go below 0; ledger + audit; the player's balance updates live);
+  block / unblock with reason; reset password; tabs for ledger, bets and game rounds
+  (`GET /api/admin/users/:id/rounds`).
+- **Matches**: list by status, create manual match, match page with every market: engine/manual odds, manual
+  override / clear, per-selection liability (singles count/stake/potential, multiples), suspend/reopen market or
+  match, set / override result (re-settles; shortfalls reported), void.
+- **Settings**: limits, match speed, margins per market type, enable/disable + edge per game, lockout.
+- **Audit log**: filter by action / target type / id, paging.
 
 ## Implemented — Phase 6 (casino, provably fair)
 - **Provably fair** (`server/services/games/fair.js`, shared verifier `public/js/fair/core.js`): per-user server
@@ -126,7 +143,14 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   client/admin pages with the DEMO banner.
 
 ## Tested
-- `npm test`: **157 tests, 157 pass, 0 fail** (Linux, Node 22.23.5). Phase 6 adds:
+- `npm test`: **158 tests, 158 pass, 0 fail** (Linux, Node 22.23.5). Phase 5 adds the dashboard test (per-product
+  stakes/payouts/GGR equal the ledger; exposure; users; virtual supply; admin rounds endpoint).
+- **Browser, Phase 5:** a client account is refused at the admin login; admin dashboard; user detail → credit
+  1000 ALL with reason + confirmation → **the player's open tab showed 500 → 1 500 ALL without reload**; match page:
+  manual odds 1.50 and market suspension; set result 2:1 (1:0) → finished and settled; settings save; audit log
+  lists settings.update, match.result, market.suspend, odds.override, balance.credit; client gets 403 on
+  `/api/admin/users`.
+- Phase 6 added:
   - server ≡ browser verifier for floats, dice, roulette, mines, crash and SHA-256 on 40 vectors; spec vector;
   - formulas: dice multipliers and RTP ≤ 0.99 for every chance, mines multipliers, roulette layouts
     (37/60/14/23/11 legal groups), illegal layouts, 0 on outside bets, crash formula/curve/timing;
@@ -198,7 +222,6 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   bets and games to report on.
 
 ## Missing (by phase)
-- Phase 5 — Admin UI + dashboard API.
 - Phase 7 — Hardening, full test run, optional extra game.
 
 ## Out of scope for v1 (future)
@@ -213,4 +236,4 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
 - Admin ledger rows use `reference_type='admin'`, `reference_id=<admin id>`; the audit row holds the ledger id.
 
 ## Next step
-- Phase 5: admin panel UI and dashboard API (sports + each game, GGR).
+- Phase 7: hardening, full test run, end-to-end run of the definition of done, README, pm2.
