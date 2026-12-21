@@ -24,8 +24,8 @@ export function createCrashGame({ db, tx, clock, settings, ledger, bus, log = co
     useChain: db.prepare('UPDATE crash_chain SET used = 1 WHERE idx = ?'),
     insertChain: db.prepare('INSERT INTO crash_chain (idx, hash) VALUES (?, ?)'),
     insertRound: db.prepare(
-      `INSERT INTO crash_rounds (chain_idx, crash_point, status, betting_ends_at, created_at)
-       VALUES (?, ?, 'betting', ?, ?) RETURNING *`,
+      `INSERT INTO crash_rounds (chain_idx, crash_point, status, betting_ends_at, created_at, edge_bp)
+       VALUES (?, ?, 'betting', ?, ?, ?) RETURNING *`,
     ),
     round: db.prepare('SELECT * FROM crash_rounds WHERE id = ?'),
     setRunning: db.prepare("UPDATE crash_rounds SET status = 'running', started_at = ? WHERE id = ? AND status = 'betting'"),
@@ -48,7 +48,7 @@ export function createCrashGame({ db, tx, clock, settings, ledger, bus, log = co
         WHERE id = @id AND status = 'active'`,
     ),
     history: db.prepare(
-      `SELECT cr.id, cr.crash_point AS crashPoint, cc.hash, cr.chain_idx AS chainIdx, cr.crashed_at AS crashedAt
+      `SELECT cr.id, cr.crash_point AS crashPoint, cc.hash, cr.chain_idx AS chainIdx, cr.crashed_at AS crashedAt, cr.edge_bp AS edgeBp
          FROM crash_rounds cr JOIN crash_chain cc ON cc.idx = cr.chain_idx
         WHERE cr.status = 'crashed' ORDER BY cr.id DESC LIMIT ?`,
     ),
@@ -101,9 +101,10 @@ export function createCrashGame({ db, tx, clock, settings, ledger, bus, log = co
       const chain = q.nextChain.get();
       if (!chain) throw new Error('crash seed chain exhausted');
       q.useChain.run(chain.idx);
-      const crash = crashPoint(chain.hash, commitment(), Math.round(g.edge * 10000));
+      const edgeBp = Math.round(g.edge * 10000);
+      const crash = crashPoint(chain.hash, commitment(), edgeBp);
       const now = clock.now();
-      const row = q.insertRound.get(chain.idx, crash, now + BETTING_MS, now);
+      const row = q.insertRound.get(chain.idx, crash, now + BETTING_MS, now, edgeBp);
       cur = { id: row.id, chainIdx: chain.idx, crash, phase: 'betting', bettingEndsAt: now + BETTING_MS, startedAt: null, crashAt: null, nextAt: null };
       tx.afterCommit(() => bus.emit('crash:betting', { roundId: row.id, chainIdx: chain.idx, bettingEndsAt: cur.bettingEndsAt, commitment: commitment() }));
     });
@@ -269,7 +270,16 @@ export function createCrashGame({ db, tx, clock, settings, ledger, bus, log = co
     if (!r) throw notFound('ROUND_NOT_FOUND', 'Round not found');
     const hash = r.status === 'crashed' ? db.prepare('SELECT hash FROM crash_chain WHERE idx = ?').pluck().get(r.chain_idx) : null;
     const prev = db.prepare('SELECT hash FROM crash_chain WHERE idx = ?').pluck().get(r.chain_idx - 1);
-    return { id: r.id, chainIdx: r.chain_idx, status: r.status, crashPoint: r.status === 'crashed' ? r.crash_point : null, hash, previousHash: prev, salt: commitment() };
+    return {
+      id: r.id,
+      chainIdx: r.chain_idx,
+      status: r.status,
+      crashPoint: r.status === 'crashed' ? r.crash_point : null,
+      edgeBp: r.edge_bp,
+      hash,
+      previousHash: prev,
+      salt: commitment(),
+    };
   }
 
   return {

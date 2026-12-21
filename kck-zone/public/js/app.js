@@ -14,7 +14,14 @@ import { myBetsView } from './views/mybets.js';
 import { transactionsView } from './views/transactions.js';
 import { authView } from './views/auth.js';
 import { profileView } from './views/profile.js';
-import { casinoView, gameView } from './views/casino.js';
+import { casinoView, gameView, games } from './views/casino.js';
+import { fairView } from './views/fair.js';
+import { diceView } from './views/games/dice.js';
+import { rouletteView } from './views/games/roulette.js';
+import { minesView } from './views/games/mines.js';
+import { crashView } from './views/games/crash.js';
+
+Object.assign(games, { dice: diceView, roulette: rouletteView, mines: minesView, crash: crashView });
 
 function applyStatic() {
   for (const el of $$('[data-i18n]')) el.textContent = t(el.dataset.i18n);
@@ -134,6 +141,7 @@ async function boot() {
   route(/^\/transactions$/, transactionsView, { nav: 'profile' });
   route(/^\/casino$/, casinoView, { nav: 'casino' });
   route(/^\/casino\/([a-z]+)$/, gameView, { nav: 'casino' });
+  route(/^\/fair$/, fairView, { nav: 'profile', section: 'casino' });
   route(/^\/login$/, authView('login'), { nav: 'profile' });
   route(/^\/register$/, authView('register'), { nav: 'profile' });
   route(/^\/profile$/, profileView, { nav: 'profile' });

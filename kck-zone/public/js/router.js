@@ -39,6 +39,7 @@ async function render() {
     }
   }
   document.body.classList.remove('slip-open');
+  document.body.dataset.section = found?.extra.section ?? found?.extra.nav ?? '';
   for (const a of document.querySelectorAll('[data-nav]')) {
     const active = a.dataset.nav === (found?.extra.nav ?? '');
     a.classList.toggle('is-active', active);

@@ -225,7 +225,8 @@ describe('KÇK Rocket (crash)', () => {
     for (const r of info.rounds) {
       const fr = (await a.get(`/api/fair/crash/${r.id}`)).body.round;
       assert.equal(await C.sha256Hex(fr.hash), fr.previousHash, 'sha256(hash_i) = hash_{i−1}');
-      assert.equal(await C.crashPoint(fr.hash, info.salt, 300), fr.crashPoint);
+      assert.equal(fr.edgeBp, 300);
+      assert.equal(await C.crashPoint(fr.hash, info.salt, fr.edgeBp), fr.crashPoint);
     }
     // The chain ends at the published commitment.
     const first = (await a.get(`/api/fair/crash/${info.rounds[info.rounds.length - 1].id}`)).body.round;

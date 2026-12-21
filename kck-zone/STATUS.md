@@ -2,13 +2,34 @@
 
 DEMO — virtual money only / DEMO — vetëm para virtuale.
 
-**Current phase:** 4 — Client UI: **done**. Next: Phase 5 (admin UI + dashboard API).
+**Current phase:** 6 — Casino games: **done** (done before Phase 5 so the admin dashboard can report game figures). Next: Phase 5 (admin UI + dashboard API).
 **Last updated:** 2026-12-20
 
 Phase 0 decisions approved by the owner: project in `kck-zone/`; custom session store + CSRF; single pm2
 instance; re-settlement debit capped at balance + audit; roulette edge fixed 2.70 % (on/off only);
 crash round aborted + refunded on restart; odds rounded down; fictional leagues Orion / Meteor / Neon / Vertigo.
 Owner's emphasis: live matches/games must update in real time, and the odds part needs extra care.
+
+## Implemented — Phase 6 (casino, provably fair)
+- **Provably fair** (`server/services/games/fair.js`, shared verifier `public/js/fair/core.js`): per-user server
+  seed (32 random bytes) shown as its SHA-256 before play, user-editable client seed, nonce per round;
+  bytes = HMAC-SHA256(server seed, "client:nonce:cursor"), 4 bytes per float. Rotation (or a new client seed)
+  reveals the old seed and fills it into its rounds. Seeds cannot change during an active Mines round.
+- **Dice** (0.00–99.99, over/under, 2–98 %, multiplier (1 − edge)·100/chance, edge 1 %), **Roulette** (European,
+  straight/split/street/corner/line incl. 0-groups, dozens, columns, even-money; every layout validated; several
+  chips per spin; result decided before the animation), **Mines** (5×5, 1–24 mines, positions fixed at start and
+  never sent before the round ends, multiplier (1 − edge)·Π(25−i)/(25−mines−i) in BigInt, cash out after 1+ pick).
+- **KÇK Rocket** (original crash game): committed SHA-256 seed chain (100 000 rounds, commitment public), crash
+  point from HMAC(round hash, commitment) with edge 3 % (stored per round so old rounds stay verifiable),
+  6 s betting, m(t) = e^(0.00006·t), up to 2 bets per round, manual cash-out over Socket.IO or REST judged by the
+  **server clock**, auto cash-out pays exactly its target, live player list, last 20 crash points, restart →
+  unfinished round aborted and bets refunded (`game_refund`).
+- Max payout applies to games (rejected up front for Dice/Roulette; capped at cash-out for Mines/Rocket).
+- Admin settings: enable/disable each game, edges for Dice, Mines and Rocket (roulette edge fixed 2.70 %).
+- **UI**: casino lobby, Dice (slider + over/under, live payout), Roulette (board, chips, inside-bet builder, undo,
+  spin animation, recent numbers), Mines (board, resume after reload, cash out), KÇK Rocket (canvas flight,
+  2 bet panels with auto cash-out, players, history), `/fair` (seeds, rotate, in-browser verification for all four
+  games, crash chain check).
 
 ## Implemented — Phase 4 (client UI, `public/`)
 - Plain HTML/CSS/ES modules, no build step, strict CSP (no inline JS/CSS; every interpolated value escaped by
@@ -105,8 +126,20 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
   client/admin pages with the DEMO banner.
 
 ## Tested
-- `npm test`: **136 tests, 136 pass, 0 fail** (Linux, Node 22.23.5). Phase 4 adds an i18n test (both languages
-  have the same keys; every key used in the client exists).
+- `npm test`: **157 tests, 157 pass, 0 fail** (Linux, Node 22.23.5). Phase 6 adds:
+  - server ≡ browser verifier for floats, dice, roulette, mines, crash and SHA-256 on 40 vectors; spec vector;
+  - formulas: dice multipliers and RTP ≤ 0.99 for every chance, mines multipliers, roulette layouts
+    (37/60/14/23/11 legal groups), illegal layouts, 0 on outside bets, crash formula/curve/timing;
+  - **empirical RTP over 100 000 rounds each: dice ≈ 0.99, roulette ≈ 36/37 (numbers uniform), mines ≈ 0.99,
+    KÇK Rocket ≈ 0.97 at 2.00x and 1.50x** (4 standard errors);
+  - API: ledger debits/credits, idempotent replay, nonce, validation, disabled game, max payout, roulette chips,
+    mines positions hidden while active / revealed after, one active round, seed lock, **rotation → every past
+    round recomputed by the browser verifier**, Rocket slots, betting window, **server-clock cash-out**, exact
+    auto cash-out, too-late cash-out refused, chain/commitment verification, restart refund, ledger integrity.
+- Phase 4 added an i18n test (both languages have the same keys; every key used in the client exists).
+- **Browser, Phase 6:** lobby (4 games), dice roll (27.67 on screen = 27.67 from the /fair verifier with matching
+  hash), roulette red + 17 spin, mines pick + cash-out (+112 ALL), Rocket bet with auto 1.10x that crashed at
+  1.07x (lost, correct), /fair rotate + dice and crash-chain verification ✔, mobile Rocket/roulette; 0 console errors.
 - **Browser (Chromium via Playwright, real server):** mobile 390 px and desktop 1440 px: home renders 12 fixtures,
   register → 500 ALL in the header, odds click → slip → place → 450 ALL, My bets shows the bet, match page shows all
   markets, desktop sidebar slip with a 2-leg multiple; on a live match the minute advanced 4' → 6' and 22 odds
@@ -166,7 +199,6 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
 
 ## Missing (by phase)
 - Phase 5 — Admin UI + dashboard API.
-- Phase 6 — Games (Dice, Roulette, Mines, KÇK Rocket), provably fair, `/fair` + tests.
 - Phase 7 — Hardening, full test run, optional extra game.
 
 ## Out of scope for v1 (future)
@@ -181,4 +213,4 @@ Owner's emphasis: live matches/games must update in real time, and the odds part
 - Admin ledger rows use `reference_type='admin'`, `reference_id=<admin id>`; the audit row holds the ledger id.
 
 ## Next step
-- Phase 5: admin panel UI and dashboard API.
+- Phase 5: admin panel UI and dashboard API (sports + each game, GGR).
