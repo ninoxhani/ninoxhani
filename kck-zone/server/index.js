@@ -13,6 +13,7 @@ const sockets = attachSockets(server, ctx, sessionMiddleware);
 
 server.listen(config.port, config.host, () => {
   ctx.provider.start();
+  ctx.crash.start();
   console.log(`KÇK Zone (DEMO — virtual money only) on http://localhost:${config.port}  [${config.env}]`);
   console.log(`Admin panel: http://localhost:${config.port}/admin`);
 });

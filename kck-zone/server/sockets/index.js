@@ -44,6 +44,23 @@ export function attachSockets(httpServer, ctx, sessionMiddleware) {
     socket.on('time', (ack) => {
       if (typeof ack === 'function') ack(ctx.clock.now());
     });
+
+    // KÇK Rocket manual cash-out: the server's time of receipt decides. Max 10 attempts per second.
+    let bucket = { t: 0, n: 0 };
+    socket.on('crash:cashout', (msg, ack) => {
+      if (typeof ack !== 'function') return;
+      const now = Date.now();
+      if (now - bucket.t > 1000) bucket = { t: now, n: 0 };
+      if (++bucket.n > 10) return ack({ ok: false, code: 'RATE_LIMITED' });
+      const fresh = socket.data.userId ? ctx.users.getById(socket.data.userId) : null;
+      if (!fresh || fresh.status !== 'active') return ack({ ok: false, code: 'UNAUTHORIZED' });
+      const slot = msg?.slot === 2 ? 2 : 1;
+      try {
+        ack({ ok: true, cashout: ctx.crash.cashout(fresh.id, { slot }) });
+      } catch (err) {
+        ack({ ok: false, code: err.code ?? 'INTERNAL' });
+      }
+    });
   });
 
   const onBalance = (e) =>
@@ -80,7 +97,18 @@ export function attachSockets(httpServer, ctx, sessionMiddleware) {
   const onBetSettled = (e) =>
     io.to(`user:${e.userId}`).emit('bet:settled', { betId: e.betId, status: e.status, payout: e.payout });
 
+  const toCrash = (event) => (e) => {
+    const { userId, ...pub } = e;
+    io.to('crash').emit(event, pub);
+  };
+
   const handlers = {
+    'crash:betting': toCrash('crash:betting'),
+    'crash:start': toCrash('crash:start'),
+    'crash:tick': toCrash('crash:tick'),
+    'crash:bet': toCrash('crash:bet'),
+    'crash:cashout': toCrash('crash:cashout'),
+    'crash:end': toCrash('crash:end'),
     balance: onBalance,
     'bet:placed': onBetPlaced,
     'bet:settled': onBetSettled,

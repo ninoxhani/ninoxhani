@@ -16,13 +16,16 @@ import { secureRandom } from './lib/rng.js';
 import { createBettingService } from './services/betting.js';
 import { createSettlementService } from './services/settlement.js';
 import { createMatchAdmin } from './services/match-admin.js';
+import { createFairService } from './services/games/fair.js';
+import { createInstantGames } from './services/games/instant.js';
+import { createCrashGame } from './services/games/crash.js';
 
 /**
  * @param {{ config: ReturnType<typeof import('./config.js').loadConfig>,
  *           clock?: { now(): number }, db?: import('better-sqlite3').Database,
- *           rand?: () => number, log?: Console }} opts
+ *           rand?: () => number, log?: Console, crashChainLength?: number }} opts
  */
-export function createContext({ config, clock = systemClock, db, rand = secureRandom, log = console }) {
+export function createContext({ config, clock = systemClock, db, rand = secureRandom, log = console, crashChainLength }) {
   db ??= openDb(config.dbPath);
   migrate(db, { now: clock.now });
 
@@ -56,6 +59,9 @@ export function createContext({ config, clock = systemClock, db, rand = secureRa
   const matchAdmin = createMatchAdmin({
     db, tx, clock, audit, engine, scheduler: provider.scheduler, settlement, bus,
   });
+  const fair = createFairService({ db, tx, clock });
+  const games = createInstantGames({ db, tx, clock, settings, ledger, fair, bus });
+  const crash = createCrashGame({ db, tx, clock, settings, ledger, bus, log, chainLength: crashChainLength ?? (config.isTest ? 500 : 100_000) });
 
   return {
     config,
@@ -75,8 +81,12 @@ export function createContext({ config, clock = systemClock, db, rand = secureRa
     betting,
     settlement,
     matchAdmin,
+    fair,
+    games,
+    crash,
     close() {
       provider.stop();
+      crash.stop();
       sessionStore.close();
       bus.removeAllListeners();
       if (db.open) db.close();
